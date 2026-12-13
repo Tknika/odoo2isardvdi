@@ -28,7 +28,7 @@ class OdooClient:
         self.db = db or detect_db(self.url)
         self.password = password
         common = xmlrpc.client.ServerProxy(f"{self.url}/xmlrpc/2/common", allow_none=True)
-        self.uid = common.authenticate(db, username, password, {})
+        self.uid = common.authenticate(self.db, username, password, {})
         if not self.uid:
             raise PermissionError("Autenticación en Odoo fallida")
         self._models = xmlrpc.client.ServerProxy(f"{self.url}/xmlrpc/2/object", allow_none=True)

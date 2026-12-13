@@ -18,10 +18,41 @@ Es idempotente: cada ejecución deja Isard igual que la última versión de Odoo
 
 ## Uso
 
+La forma más cómoda es el modo interactivo, sin parámetros:
+
+    odoo2isardvdi
+
+Pregunta qué curso buscar, enseña las ediciones numeradas (con sus solicitudes
+por estado) para elegir una, muestra los alumnos admitidos y los avisos (DNI
+no válido, sin email, duplicados) antes de guardar `alumnos.csv`, propone el
+nombre del grupo, pregunta por las contraseñas y enseña el plan contra Isard.
+Solo se modifica Isard si al final respondes «s» a «¿Aplicar estos cambios en
+Isard?». Cancelar (o Ctrl+C) en cualquier pregunta anterior no toca Isard. Si la
+edición no tiene ninguna solicitud admitida, enseña el diagnóstico y sale.
+
+También por comandos:
+
     odoo2isardvdi search "<parte del nombre>"     # Odoo: ID de la edición y solicitudes por estado
     odoo2isardvdi export <ID>                     # -> "<Nombre de la edición>/alumnos.csv"
-    odoo2isardvdi sync "<Nombre de la edición>" --dry-run   # también sirve para probar la conexión con Isard
-    odoo2isardvdi run <ID> --group <grupo>        # todo de una vez (grupo: máx. 15 caracteres)
+    odoo2isardvdi sync "<Nombre de la edición>"   # enseña lo que haría (también prueba la conexión con Isard)
+    odoo2isardvdi sync "<Nombre de la edición>" --apply   # lo aplica, tras enseñar el resumen y confirmar
+    odoo2isardvdi run <ID> --group <grupo>        # export + sync de una vez (grupo: máx. 15 caracteres)
+
+Por precaución, `sync` y `run` **sin `--apply` no modifican Isard**: solo leen
+Isard y enseñan el plan (grupo a crear, usuarios nuevos, actualizaciones, altas
+en el grupo y bajas). Con `--apply` enseñan ese mismo plan y piden confirmación
+[s/N] antes del primer cambio. Para automatizar, `--yes` se salta las
+confirmaciones (sin `--apply` no hace nada):
+
+    odoo2isardvdi run <ID> --apply --yes --group <grupo> --on-email-mismatch keep
+
+(en una ejecución desatendida conviene `--on-email-mismatch keep` u `overwrite`,
+porque por defecto se pregunta qué hacer si el email de Isard no coincide con el
+de Odoo).
+
+Contraseñas de los usuarios nuevos: con `--password-prompt` se pide una común
+para todos; si no, se genera una aleatoria para cada uno. Sin `--password-prompt`
+y con `--apply`, se pide confirmación antes de descargar nada de Odoo.
 
 `<ID>` es el número que aparece en la URL de Odoo al abrir la edición
 (`...&id=<ID>&view_type=form&model=op.batch`).

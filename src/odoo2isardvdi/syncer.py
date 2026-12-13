@@ -3,7 +3,8 @@
   - da de alta a los nuevos y añade el grupo a los existentes
   - corrige nombre y (según la política) email
   - quita el grupo a quien ya no está en el CSV (bajas)
-Es idempotente: ejecutarlo dos veces seguidas no cambia nada la segunda vez."""
+Es idempotente: ejecutarlo dos veces seguidas no cambia nada la segunda vez.
+Primero se calcula el plan leyendo Isard (plan) y después se aplica (apply)."""
 from __future__ import annotations
 
 import csv
@@ -72,15 +73,55 @@ def ask_email(s: Student, old: str) -> str:
             return opts[a]
 
 
+@dataclass
+class Change:
+    """Lo que se hará con un alumno: `ops` son las llamadas a Isard pendientes."""
+    outcome: Outcome
+    ops: list[Callable[[], None]] = field(default_factory=list)
+    new_user: Student | None = None  # si se crea el usuario
+    password: str = ""               # se decide en apply()
+
+
+@dataclass
+class Plan(SyncResult):
+    """Lo que haría la sincronización, calculado solo LEYENDO Isard."""
+    edition_name: str = ""
+    create_group: bool = False
+    changes: list[Change] = field(default_factory=list)
+    leavers: list[dict] = field(default_factory=list)
+
+    def count(self, action: str) -> int:
+        return sum(o.action == action for o in self.outcomes)
+
+    @property
+    def has_changes(self) -> bool:
+        return self.create_group or any(c.ops for c in self.changes) or bool(self.leavers)
+
+    def summary(self, group_name: str) -> str:
+        lines = [f"Resumen para el grupo '{group_name}':"]
+        if self.create_group:
+            lines.append("  - crear el grupo")
+        for action, label in [("created", "usuarios nuevos"), ("added_to_group", "añadidos al grupo"),
+                              ("updated", "datos actualizados"), ("removed", "bajas (se les quita el grupo)"),
+                              ("unchanged", "sin cambios"), ("skipped", "omitidos")]:
+            if n := self.count(action):
+                lines.append(f"  - {label}: {n}")
+        if not self.has_changes:
+            lines.append("  No hay nada que cambiar en Isard.")
+        return "\n".join(lines)
+
+
 class Syncer:
+    """Dos fases: `plan()` solo lee Isard y calcula lo que hay que hacer;
+    `apply(plan)` hace los cambios. `sync()` hace las dos seguidas."""
+
     def __init__(self, isard: IsardClient, cfg_isard: dict, group_name: str, *,
-                 dry_run: bool = False, email_policy: EmailPolicy = EmailPolicy.ASK,
+                 email_policy: EmailPolicy = EmailPolicy.ASK,
                  fixed_password: str | None = None,
                  ask: Callable[[Student, str], str] = ask_email):
         self.isard = isard
         self.cfg = cfg_isard
         self.group_name = group_name
-        self.dry_run = dry_run
         self.email_policy = email_policy
         self.fixed_password = fixed_password
         self.ask = ask
@@ -89,7 +130,8 @@ class Syncer:
         self.course_group_id = ""
 
     # a) grupo del curso ---------------------------------------------------
-    def ensure_groups(self, edition_name: str) -> None:
+    def _find_groups(self) -> bool:
+        """Devuelve True si hay que crear el grupo del curso."""
         self.category_id = self.isard.category_id(self.cfg["category"])
         primary = self.isard.find_group(self.cfg["primary_group"], self.category_id)
         if not primary:
@@ -104,70 +146,61 @@ class Syncer:
         if group:
             print(f"Grupo '{self.group_name}' ya existe: se reutiliza")
             self.course_group_id = group["id"]
-        elif self.dry_run:
-            print(f"[dry-run] Se crearía el grupo '{self.group_name}'")
-            self.course_group_id = f"<nuevo:{self.group_name}>"
-        else:
-            self.course_group_id = self.isard.create_group(self.group_name, self.category_id, edition_name)["id"]
-            print(f"Grupo '{self.group_name}' creado")
+            return False
+        print(f"Grupo '{self.group_name}' no existe: se creará")
+        self.course_group_id = f"<nuevo:{self.group_name}>"  # se sustituye en apply()
+        return True
 
-    # b/c) usuarios ----------------------------------------------------------
-    def sync(self, students: list[Student], edition_name: str) -> SyncResult:
+    # b/c) plan ----------------------------------------------------------------
+    def plan(self, students: list[Student], edition_name: str) -> Plan:
         if not students:
             raise ValueError("El CSV está vacío: no se sincroniza nada (evita vaciar el grupo por error)")
-        self.ensure_groups(edition_name)
+        plan = Plan(edition_name=edition_name, create_group=self._find_groups())
         users = {(u.get("username") or "").lower(): u for u in self.isard.list_users()
                  if u.get("category") == self.category_id
                  and u.get("provider") == self.cfg["user_provider"]}
-        result = SyncResult()
         wanted = set()
         for s in students:
-            try:
-                if not dni_is_valid(s.dni):
-                    result.log(s.dni, s.full_name, "skipped", "DNI vacío o no válido")
-                    continue
+            if not dni_is_valid(s.dni):
+                plan.log(s.dni, s.full_name, "skipped", "DNI vacío o no válido")
+            elif s.dni in wanted:
+                plan.log(s.dni, s.full_name, "skipped", "DNI repetido en el CSV")
+            else:
                 wanted.add(s.dni)
                 existing = users.get(s.dni)
-                if existing:
-                    self._update_existing(s, existing, result)
-                else:
-                    self._create(s, result)
-            except Exception as e:  # un fallo no detiene al resto; queda en el informe
-                result.log(s.dni, s.full_name, "error", str(e))
-        self._remove_leavers(users, wanted, result)
-        if not self.dry_run:
-            result.group_members = self.count_members()
-        return result
+                change = self._plan_update(s, existing, plan) if existing else self._plan_create(s, plan)
+                plan.changes.append(change)
+        plan.leavers = [u for name, u in users.items()
+                        if self.course_group_id in (u.get("secondary_groups") or []) and name not in wanted]
+        for u in plan.leavers:
+            plan.log(u.get("username", ""), u.get("name", ""), "removed", "ya no está matriculado")
+        return plan
 
-    def _create(self, s: Student, result: SyncResult) -> None:
-        password = self.fixed_password or random_password()
+    def _plan_create(self, s: Student, plan: Plan) -> Change:
         data = {
             "provider": self.cfg["user_provider"],
             "category": self.category_id,
             "group": self.primary_group_id,
-            "secondary_groups": [self.course_group_id],
             "role": self.cfg.get("role", "user"),
             "username": s.dni,
             "name": s.full_name,
             "email": s.email,
             "email_verified": True,  # el email viene de Odoo: lo damos por verificado
-            "password": password,
         }
-        if not self.dry_run:
-            self.isard.create_user(data)
-        if not self.fixed_password:
-            result.new_passwords.append((s, password))
-        result.log(s.dni, s.full_name, "created")
+        plan.log(s.dni, s.full_name, "created")
+        change = Change(plan.outcomes[-1], new_user=s)
+        change.ops.append(lambda: self.isard.create_user(
+            {**data, "secondary_groups": [self.course_group_id], "password": change.password}))
+        return change
 
-    def _update_existing(self, s: Student, u: dict, result: SyncResult) -> None:
+    def _plan_update(self, s: Student, u: dict, plan: Plan) -> Change:
         if u.get("group") != self.primary_group_id:
-            result.log(s.dni, s.full_name, "skipped",
-                       f"su grupo principal no es '{self.cfg['primary_group']}' ({u.get('group')})")
-            return
-        changes = []
+            plan.log(s.dni, s.full_name, "skipped",
+                     f"su grupo principal no es '{self.cfg['primary_group']}' ({u.get('group')})")
+            return Change(plan.outcomes[-1])
+        changes, ops = [], []
         if self.course_group_id not in (u.get("secondary_groups") or []):
-            if not self.dry_run:
-                self.isard.add_secondary_group([u["id"]], self.course_group_id)
+            ops.append(lambda: self.isard.add_secondary_group([u["id"]], self.course_group_id))
             changes.append("grupo")
         data = {}
         if u.get("name") != s.full_name:
@@ -179,14 +212,15 @@ class Syncer:
         # (y puede enviar un correo de verificación al alumno).
         if "email" in data or not u.get("email_verified"):
             data["email_verified"] = True
-        if data and not self.dry_run:
-            self.isard.update_user(u["id"], data)
+        if data:
+            ops.append(lambda: self.isard.update_user(u["id"], data))
         changes += ["email verificado" if k == "email_verified" else k for k in data]
         if not changes:
-            result.log(s.dni, s.full_name, "unchanged")
+            plan.log(s.dni, s.full_name, "unchanged")
         else:
             action = "added_to_group" if "grupo" in changes else "updated"
-            result.log(s.dni, s.full_name, action, "cambios: " + ", ".join(changes))
+            plan.log(s.dni, s.full_name, action, "cambios: " + ", ".join(changes))
+        return Change(plan.outcomes[-1], ops)
 
     def _should_overwrite(self, s: Student, old: str) -> bool:
         if self.email_policy is EmailPolicy.ASK:
@@ -196,14 +230,37 @@ class Syncer:
             return answer.startswith("overwrite")
         return self.email_policy is EmailPolicy.OVERWRITE
 
-    # bajas ------------------------------------------------------------------
-    def _remove_leavers(self, users: dict, wanted: set[str], result: SyncResult) -> None:
-        leavers = [u for name, u in users.items()
-                   if self.course_group_id in (u.get("secondary_groups") or []) and name not in wanted]
-        if leavers and not self.dry_run:
-            self.isard.remove_secondary_group([u["id"] for u in leavers], self.course_group_id)
-        for u in leavers:
-            result.log(u.get("username", ""), u.get("name", ""), "removed", "ya no está matriculado")
+    # aplicar ----------------------------------------------------------------
+    def apply(self, plan: Plan) -> Plan:
+        """Ejecuta el plan. Un fallo con un alumno no detiene al resto: queda en el informe."""
+        if plan.create_group:
+            self.course_group_id = self.isard.create_group(
+                self.group_name, self.category_id, plan.edition_name)["id"]
+            print(f"Grupo '{self.group_name}' creado")
+        for c in plan.changes:
+            try:
+                if c.new_user:
+                    c.password = self.fixed_password or random_password()
+                for op in c.ops:
+                    op()
+                if c.new_user and not self.fixed_password:
+                    plan.new_passwords.append((c.new_user, c.password))
+            except Exception as e:
+                c.outcome.action, c.outcome.detail = "error", str(e)
+                print(f"  [error          ] {c.outcome.dni:10} {c.outcome.name}  {e}")
+        if plan.leavers:
+            try:
+                self.isard.remove_secondary_group([u["id"] for u in plan.leavers], self.course_group_id)
+            except Exception as e:
+                for o in plan.outcomes:
+                    if o.action == "removed":
+                        o.action, o.detail = "error", f"no se ha podido quitar del grupo: {e}"
+                print(f"  ✘ Error al dar de baja: {e}")
+        plan.group_members = self.count_members()
+        return plan
+
+    def sync(self, students: list[Student], edition_name: str) -> Plan:
+        return self.apply(self.plan(students, edition_name))
 
     # d) verificación --------------------------------------------------------
     def count_members(self) -> int:

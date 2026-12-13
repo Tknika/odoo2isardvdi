@@ -119,12 +119,23 @@ def diagnose_empty(odoo: OdooClient, cfg: Config, edition_id: int) -> None:
                 print(f"     {path}: {by_state([(path, '=', edition_id)]) or 'ninguna'}")
 
 
-def export_edition(odoo: OdooClient, cfg: Config, edition: str, base_dir: Path,
-                   states: list[str] | None = None) -> tuple[Path, str, list[str]]:
+def fetch_edition(odoo: OdooClient, cfg: Config, edition: str,
+                  states: list[str] | None = None) -> tuple[str, list[Student]]:
+    """Descarga los alumnos de la edición sin escribir nada. Si no hay ninguna
+    solicitud, enseña el diagnóstico y lanza LookupError."""
     edition_id, edition_name = resolve_edition(odoo, cfg, edition)
     students = fetch_students(odoo, cfg, edition_id, states)
     if not students:
         diagnose_empty(odoo, cfg, edition_id)
         raise LookupError(f"Ninguna solicitud encontrada para '{edition_name}': no se escribe el CSV")
-    folder = base_dir / safe_folder_name(edition_name)
-    return write_csv(students, folder), edition_name, validate(students)
+    return edition_name, students
+
+
+def save_edition(students: list[Student], edition_name: str, base_dir: Path) -> Path:
+    return write_csv(students, base_dir / safe_folder_name(edition_name))
+
+
+def export_edition(odoo: OdooClient, cfg: Config, edition: str, base_dir: Path,
+                   states: list[str] | None = None) -> tuple[Path, str, list[str]]:
+    edition_name, students = fetch_edition(odoo, cfg, edition, states)
+    return save_edition(students, edition_name, base_dir), edition_name, validate(students)

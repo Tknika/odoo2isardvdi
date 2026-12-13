@@ -98,10 +98,44 @@ def test_email_and_name_fixed():
     assert (u["email"], u["name"]) == ("a@x.eus", "Ainhoa Etxeberria Alkorta")
 
 
-def test_dry_run_changes_nothing():
-    isard = FakeIsard([existing("11111111h")])
-    Syncer(isard, CFG, "g", dry_run=True).sync([st("11111111h"), st("12345678z")], "x")
+def test_plan_changes_nothing_then_apply_does():
+    isard = FakeIsard([existing("11111111h"), existing("33333333p", sec=["g-g"])])
+    isard.groups.append({"id": "g-g", "name": "g", "parent_category": "cat"})
+    syncer = Syncer(isard, CFG, "g")
+    plan = syncer.plan([st("11111111h"), st("12345678z")], "x")
     assert isard.calls == []
+    assert plan.has_changes and (plan.count("created"), plan.count("added_to_group"),
+                                 plan.count("removed")) == (1, 1, 1)
+    syncer.apply(plan)
+    assert [c[0] for c in isard.calls] == ["add", "create_user", "remove"]
+    assert plan.group_members == plan.expected_members == 2
+
+
+def test_new_group_is_created_first_and_used():
+    isard = FakeIsard()
+    plan = Syncer(isard, CFG, "nuevo").sync([st("12345678z")], "Edición")
+    assert isard.calls[0] == ("create_group", "nuevo")
+    assert isard.users[0]["secondary_groups"] == ["g-nuevo"]
+    assert plan.group_members == 1 and len(plan.new_passwords) == 1
+
+
+def test_error_on_one_student_does_not_stop_the_rest():
+    isard = FakeIsard()
+    original = isard.create_user
+    def create_user(data):
+        if data["username"] == "12345678z":
+            raise RuntimeError("fallo simulado")
+        original(data)
+    isard.create_user = create_user
+    plan = Syncer(isard, CFG, "g").sync([st("12345678z"), st("11111111h")], "x")
+    assert {o.dni: o.action for o in plan.outcomes} == {"12345678z": "error", "11111111h": "created"}
+    assert [s.dni for s, _ in plan.new_passwords] == ["11111111h"]
+    assert plan.group_members == plan.expected_members == 1
+
+
+def test_duplicate_dni_is_skipped():
+    plan = Syncer(FakeIsard(), CFG, "g").plan([st("12345678z"), st("12345678z")], "x")
+    assert [o.action for o in plan.outcomes] == ["created", "skipped"]
 
 
 def test_primary_group_in_other_category_is_explained():
