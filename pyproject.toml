@@ -1,5 +1,5 @@
 [project]
-name = "odoo2isard"
+name = "odoo2isardvdi"
 version = "0.1.0"
 description = "Sincroniza las matrículas de una edición de OpenEduCat (Odoo) con usuarios y grupos de IsardVDI"
 requires-python = ">=3.11"
@@ -12,7 +12,7 @@ dependencies = [
 dev = ["pytest>=8"]
 
 [project.scripts]
-odoo2isard = "odoo2isard.cli:main"
+odoo2isardvdi = "odoo2isardvdi.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]

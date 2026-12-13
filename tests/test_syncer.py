@@ -2,8 +2,8 @@ import copy
 
 import pytest
 
-from odoo2isard.models import Student
-from odoo2isard.syncer import EmailPolicy, Syncer
+from odoo2isardvdi.models import Student
+from odoo2isardvdi.syncer import EmailPolicy, Syncer
 
 CFG = {"category": "default", "primary_group": "Irakasleak", "user_provider": "local", "role": "user"}
 

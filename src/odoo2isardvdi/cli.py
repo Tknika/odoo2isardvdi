@@ -1,4 +1,4 @@
-"""CLI: odoo2isard {credentials,search,export,sync,run} (+ discover, de mantenimiento)"""
+"""CLI: odoo2isardvdi {credentials,search,export,sync,run} (+ discover, de mantenimiento)"""
 from __future__ import annotations
 
 import argparse
@@ -131,7 +131,7 @@ def cmd_run(args, cfg):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="odoo2isard")
+    p = argparse.ArgumentParser(prog="odoo2isardvdi")
     p.add_argument("-c", "--config", default="config.toml")
     # `discover` existe pero no se anuncia: es una herramienta de mantenimiento (ver README)
     sub = p.add_subparsers(dest="cmd", required=True, metavar="{credentials,search,export,sync,run}")

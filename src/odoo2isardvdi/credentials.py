@@ -1,5 +1,5 @@
 """Gestión de credenciales. Orden de búsqueda:
-1. Variable de entorno ODOO2ISARD_<NOMBRE> (útil para ejecuciones puntuales).
+1. Variable de entorno ODOO2ISARDVDI_<NOMBRE> (útil para ejecuciones puntuales).
 2. Llavero del sistema (GNOME Keyring / KWallet / macOS Keychain) vía `keyring`.
 Nunca se guardan en ficheros del proyecto."""
 from __future__ import annotations
@@ -9,7 +9,8 @@ import os
 
 import keyring
 
-SERVICE = "odoo2isard"
+SERVICE = "odoo2isardvdi"
+LEGACY_SERVICE = "odoo2isard"  # nombre anterior del proyecto
 SECRETS = {
     "odoo_password": "Contraseña de tu usuario de Odoo",
     "isard_api_key": "API key de IsardVDI (Perfil → API key)",
@@ -17,14 +18,18 @@ SECRETS = {
 
 
 def _env_name(key: str) -> str:
-    return f"ODOO2ISARD_{key.upper()}"
+    return f"ODOO2ISARDVDI_{key.upper()}"
 
 
 def get_secret(key: str) -> str:
     value = os.environ.get(_env_name(key)) or keyring.get_password(SERVICE, key)
+    if not value and (value := keyring.get_password(LEGACY_SERVICE, key)):
+        # Migración automática desde el nombre antiguo del proyecto
+        keyring.set_password(SERVICE, key, value)
+        keyring.delete_password(LEGACY_SERVICE, key)
     if not value:
         raise RuntimeError(
-            f"Falta el secreto '{key}'. Guárdalo con `odoo2isard credentials` "
+            f"Falta el secreto '{key}'. Guárdalo con `odoo2isardvdi credentials` "
             f"o define la variable {_env_name(key)}."
         )
     return value

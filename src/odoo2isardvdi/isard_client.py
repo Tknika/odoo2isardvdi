@@ -22,7 +22,7 @@ class IsardClient:
         if r.status_code in (401, 403):
             raise PermissionError(
                 "API key de Isard rechazada o caducada: genera otra en Perfil → API key "
-                "y guárdala con `odoo2isard credentials isard`")
+                "y guárdala con `odoo2isardvdi credentials isard`")
         if not r.ok:
             raise RuntimeError(f"Isard {method} {path} -> {r.status_code}: {r.text[:300]}")
         return r.json() if r.content else None

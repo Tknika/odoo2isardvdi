@@ -1,4 +1,4 @@
-# odoo2isard
+# odoo2isardvdi
 
 Sincroniza los alumnos matriculados (estado "Hecho") en una edición de curso de
 OpenEduCat/Odoo (`op.batch`) con IsardVDI (API v4): crea el grupo del curso, da
@@ -10,18 +10,18 @@ Es idempotente: cada ejecución deja Isard igual que la última versión de Odoo
 
 ## Instalación
 
-    git clone https://github.com/Tknika/odoo2isard.git
-    cd odoo2isard
+    git clone https://github.com/Tknika/odoo2isardvdi.git
+    cd odoo2isardvdi
     python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
     cp config.example.toml config.toml        # y rellenar
-    .venv/bin/odoo2isard credentials          # secretos -> llavero del sistema
+    .venv/bin/odoo2isardvdi credentials          # secretos -> llavero del sistema
 
 ## Uso
 
-    odoo2isard search "<parte del nombre>"     # Odoo: ID de la edición y solicitudes por estado
-    odoo2isard export <ID>                     # -> "<Nombre de la edición>/alumnos.csv"
-    odoo2isard sync "<Nombre de la edición>" --dry-run   # también sirve para probar la conexión con Isard
-    odoo2isard run <ID> --group <grupo>        # todo de una vez (grupo: máx. 15 caracteres)
+    odoo2isardvdi search "<parte del nombre>"     # Odoo: ID de la edición y solicitudes por estado
+    odoo2isardvdi export <ID>                     # -> "<Nombre de la edición>/alumnos.csv"
+    odoo2isardvdi sync "<Nombre de la edición>" --dry-run   # también sirve para probar la conexión con Isard
+    odoo2isardvdi run <ID> --group <grupo>        # todo de una vez (grupo: máx. 15 caracteres)
 
 `<ID>` es el número que aparece en la URL de Odoo al abrir la edición
 (`...&id=<ID>&view_type=form&model=op.batch`).
@@ -39,7 +39,7 @@ El `.gitignore` es una lista blanca: las carpetas con datos personales y
 ## Mantenimiento
 
 Si algún día cambian los campos en Odoo y `export` falla o deja columnas
-vacías, `odoo2isard discover` (no aparece en la ayuda) lista todos los campos de
+vacías, `odoo2isardvdi discover` (no aparece en la ayuda) lista todos los campos de
 las solicitudes (`op.admission`) con su nombre técnico y su etiqueta en
 castellano. Con eso se corrige la sección `[odoo.fields]` de `config.toml`.
 

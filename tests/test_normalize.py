@@ -1,4 +1,4 @@
-from odoo2isard.normalize import (dni_is_valid, normalize_dni, normalize_name,
+from odoo2isardvdi.normalize import (dni_is_valid, normalize_dni, normalize_name,
                                   safe_folder_name, suggest_group_name)
 
 
