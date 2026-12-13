@@ -61,9 +61,10 @@ def st(dni, email="a@x.eus", first="Ainhoa", last="Etxeberria Alkorta"):
     return Student(dni, first, last, email, "", "", "", "Docker oinarriak 2027-03")
 
 
-def existing(dni, group="g-irak", email="a@x.eus", name="Ainhoa Etxeberria Alkorta", sec=()):
+def existing(dni, group="g-irak", email="a@x.eus", name="Ainhoa Etxeberria Alkorta", sec=(), verified=True):
     return {"id": f"u-{dni}", "username": dni, "category": "cat", "provider": "local",
-            "group": group, "email": email, "name": name, "secondary_groups": list(sec)}
+            "group": group, "email": email, "name": name, "secondary_groups": list(sec),
+            "email_verified": 1734000000 if verified else False}
 
 
 def test_full_flow_and_idempotency():
@@ -108,3 +109,18 @@ def test_primary_group_in_other_category_is_explained():
     isard.groups[0]["parent_category"] = "other"
     with pytest.raises(LookupError, match="sí existe en: Otra"):
         Syncer(isard, CFG, "g").sync([st("12345678z")], "x")
+
+
+def test_email_verified_on_create_and_existing():
+    isard = FakeIsard([existing("11111111h", verified=False)])
+    Syncer(isard, CFG, "g").sync([st("11111111h"), st("12345678z")], "x")
+    assert all(u["email_verified"] for u in isard.users)
+    isard.calls.clear()
+    Syncer(isard, CFG, "g").sync([st("11111111h"), st("12345678z")], "x")
+    assert isard.calls == []  # idempotente
+
+
+def test_email_change_keeps_verification():
+    isard = FakeIsard([existing("11111111h", email="viejo@x.eus")])
+    Syncer(isard, CFG, "g", email_policy=EmailPolicy.OVERWRITE).sync([st("11111111h")], "x")
+    assert ("update_user", "u-11111111h", ("email", "email_verified")) in isard.calls

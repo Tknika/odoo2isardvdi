@@ -150,6 +150,7 @@ class Syncer:
             "username": s.dni,
             "name": s.full_name,
             "email": s.email,
+            "email_verified": True,  # el email viene de Odoo: lo damos por verificado
             "password": password,
         }
         if not self.dry_run:
@@ -174,9 +175,13 @@ class Syncer:
         old_email = (u.get("email") or "").strip().lower()
         if old_email != s.email and self._should_overwrite(s, old_email):
             data["email"] = s.email
+        # Siempre junto con un cambio de email: si no, Isard quita la verificación
+        # (y puede enviar un correo de verificación al alumno).
+        if "email" in data or not u.get("email_verified"):
+            data["email_verified"] = True
         if data and not self.dry_run:
             self.isard.update_user(u["id"], data)
-        changes += list(data)
+        changes += ["email verificado" if k == "email_verified" else k for k in data]
         if not changes:
             result.log(s.dni, s.full_name, "unchanged")
         else:
