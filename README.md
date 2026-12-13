@@ -1,0 +1,48 @@
+# odoo2isard
+
+Sincroniza los alumnos matriculados (estado "Hecho") en una edición de curso de
+OpenEduCat/Odoo (`op.batch`) con IsardVDI (API v4): crea el grupo del curso, da
+de alta o actualiza a los usuarios (usuario = DNI en minúsculas, grupo principal
+`Irakasleak`, grupo del curso como secundario), quita el grupo a quien se ha
+dado de baja y comprueba el número final de miembros.
+
+Es idempotente: cada ejecución deja Isard igual que la última versión de Odoo.
+
+## Instalación
+
+    git clone https://github.com/Tknika/odoo2isard.git
+    cd odoo2isard
+    python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+    cp config.example.toml config.toml        # y rellenar
+    .venv/bin/odoo2isard credentials          # secretos -> llavero del sistema
+
+## Uso
+
+    odoo2isard search "<parte del nombre>"     # Odoo: ID de la edición y solicitudes por estado
+    odoo2isard export <ID>                     # -> "<Nombre de la edición>/alumnos.csv"
+    odoo2isard sync "<Nombre de la edición>" --dry-run   # también sirve para probar la conexión con Isard
+    odoo2isard run <ID> --group <grupo>        # todo de una vez (grupo: máx. 15 caracteres)
+
+`<ID>` es el número que aparece en la URL de Odoo al abrir la edición
+(`...&id=<ID>&view_type=form&model=op.batch`).
+
+Ficheros en la carpeta de cada curso (permisos 600):
+
+- `alumnos.csv`: lo descargado de Odoo (se regenera en cada `export`).
+- `informe_sync.csv`: qué se ha hecho con cada alumno en la última ejecución.
+- `contrasenas.csv`: contraseñas aleatorias de los usuarios nuevos. Solo se le
+  añaden líneas: es la única copia.
+
+El `.gitignore` es una lista blanca: las carpetas con datos personales y
+`config.toml` nunca se suben a git.
+
+## Mantenimiento
+
+Si algún día cambian los campos en Odoo y `export` falla o deja columnas
+vacías, `odoo2isard discover` (no aparece en la ayuda) lista todos los campos de
+las solicitudes (`op.admission`) con su nombre técnico y su etiqueta en
+castellano. Con eso se corrige la sección `[odoo.fields]` de `config.toml`.
+
+Si `export` no encuentra ninguna solicitud, muestra un diagnóstico: los estados
+posibles, cuántas solicitudes tiene la edición en cada estado y otros campos
+que enlazan con la edición.

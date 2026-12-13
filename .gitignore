@@ -1,0 +1,12 @@
+# Lista blanca: las carpetas de cada curso contienen datos personales (DNI,
+# móvil, email) y NUNCA deben acabar en git. Se ignora todo salvo el código.
+/*
+!/.gitignore
+!/README.md
+!/pyproject.toml
+!/config.example.toml
+!/src/
+!/tests/
+__pycache__/
+*.egg-info/
+.venv/

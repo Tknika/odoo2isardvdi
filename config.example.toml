@@ -1,0 +1,36 @@
+# Copia este fichero a config.toml y rellénalo. NO pongas aquí contraseñas ni
+# secretos: se guardan en el llavero del sistema con `odoo2isard credentials`.
+
+[odoo]
+url = "https://<servidor-odoo>"
+db = ""                 # vacío = intentar averiguarla automáticamente
+username = ""           # tu email de login en Odoo
+admission_model = "op.admission"   # vista "Solicitudes"
+edition_model = "op.batch"         # una "edición" de un curso
+edition_field = "batch_id"         # campo de op.admission que apunta a la edición
+state_field = "state"
+state_done = "done"                # valor técnico de "Hecho"
+lang = "es_ES"                      # idioma de las etiquetas en `discover`
+
+# Columna del CSV -> campo técnico en op.admission.
+# Los campos many2one (p. ej. el centro) se exportan como texto, no como ID.
+# Usa `odoo2isard discover` para averiguar los nombres reales.
+[odoo.fields]
+first_name = "name"                # etiqueta "First Name" / "Nombre"
+middle_name = ""                   # los dos apellidos van en last_name
+last_name = "last_name"
+center = "student_center"           # "Center" / "Centro" (many2one -> se exporta el nombre)
+mobile = "mobile"
+email = "email"
+dni = "vat"                        # "TIN" en inglés = "NIF" en castellano
+application_date = "application_date"
+edition = "batch_id"
+
+[isard]
+url = "https://<servidor-isardvdi>"
+verify_tls = true
+primary_group = "Irakasleak"
+category = "<categoría>"              # categoría de los alumnos (nombre o ID)
+group_name_max_length = 15
+user_provider = "local"
+role = "user"
